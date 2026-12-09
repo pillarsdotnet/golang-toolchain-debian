@@ -1,0 +1,18 @@
+version=4
+# NOTIFICATION ONLY, and deliberately bounded to the series this package
+# promises. "Package: golang-1.27" in debian/control is a contract with every
+# package that build-depends on that name, so following Go 1.28 is a rename
+# and a decision, not an upgrade - uscan must not propose it as one. Widen the
+# pattern at the same time as the package name, never before.
+#
+# Verification is not done here and cannot be: the bytes this package ships
+# come from the Go module proxy and are checked against sum.golang.org by
+# debian/orig-source.sh, which is a stronger check than anything uscan can do
+# with a tag list. These tags are read to learn that a release exists.
+#
+# Use "uscan --report" to learn there is a new patch release. The weekly
+# schedule in .forgejo/workflows/build.yml is the other half of this: a
+# toolchain that has gone stale shows up there as a scan failure.
+opts="mode=git, pgpmode=none, uversionmangle=s/^go//" \
+  https://github.com/golang/go.git \
+  refs/tags/go(1\.27[\d.]*) debian uupdate

@@ -1,0 +1,64 @@
+# EVERY OVERRIDE HERE COMES FROM ONE DECISION: this package ships Go's
+# complete source tree and upstream's own unmodified release binaries. Both
+# are deliberate - the source because the go command compiles the standard
+# library from it, and the binaries because their bytes are what
+# sum.golang.org verified - and lintian is right to notice every one of these.
+# They are the cost of that decision, not accidents.
+#
+# RENAME THESE WITH THE PACKAGE. This file's name carries the binary package
+# name, so following Go 1.28 means renaming it alongside debian/control.
+
+# Not going to Debian, so there is no ITP bug for a first upload to close.
+golang-1.27: initial-upload-closes-no-bugs
+
+# debian/rules overrides dh_strip on purpose. Stripping upstream's binaries
+# would discard the DWARF that delve and Go's own tooling read, and would
+# change the bytes this package verified against the checksum log. See the
+# note beside override_dh_strip.
+golang-1.27: unstripped-binary-or-object
+
+# A Go distribution carries prebuilt objects for every architecture it can
+# cross-compile to - the race detector's race_linux_*.syso and BoringCrypto's
+# goboringcrypto_linux_*.syso - plus ELF files for other architectures as
+# fixtures for the debug/elf and runtime/pprof tests. Removing them would
+# break cross-compilation and Go's own test suite, which is the opposite of
+# what a toolchain package is for.
+golang-1.27: binary-from-other-architecture
+
+# Fixtures for the debug/elf, debug/dwarf and debug/macho tests, which exist
+# precisely to be malformed: a file with no code sections, a deliberately
+# corrupt dynamic table, a shared object naming libraries nothing here depends
+# on. dh_shlibdeps is told to skip them; lintian reads them anyway.
+golang-1.27: no-code-sections
+golang-1.27: binary-with-bad-dynamic-table
+golang-1.27: shared-library-lacks-prerequisites
+golang-1.27: undeclared-elf-prerequisites
+golang-1.27: elf-error
+
+# An ar archive under go/internal/gcimporter/testdata that is not a valid
+# archive. It is input to a test that checks the importer rejects it, so it
+# has to stay invalid.
+golang-1.27: unpack-message-for-deb-data
+
+# Go supports Plan 9, and its build scripts for that port are rc scripts with
+# Plan 9's own interpreter path. They are not run on this system, and
+# rewriting them would corrupt the source of a supported port.
+golang-1.27: wrong-path-for-interpreter
+
+# Source files under src/ are source, not programs to execute: the go command
+# reads them. Upstream ships some with the executable bit and some without,
+# and normalising that would change verified bytes for no gain.
+golang-1.27: script-not-executable
+
+# Upstream's own repository metadata and web assets, carried inside the
+# toolchain module. Harmless, and deleting them would mean editing the tree
+# this package exists to ship intact.
+golang-1.27: package-contains-vcs-control-file
+golang-1.27: package-contains-eslint-config-file
+
+# Test fixtures for archive/zip, which must be broken to test that the reader
+# rejects them.
+golang-1.27: broken-zip
+
+# A test fixture that is deliberately not UTF-8, for the encoding tests.
+golang-1.27: national-encoding

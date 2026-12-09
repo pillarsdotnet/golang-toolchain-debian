@@ -1,0 +1,5 @@
+# The toolchain tree arrives as the orig tarball and nothing in it is patched,
+# so the only thing dpkg-source could find to complain about is this
+# repository's own top-level files -- README.md, the lint configuration -- which
+# are not part of the upstream source and are not meant to become a patch.
+extend-diff-ignore = "^[^/]*$"

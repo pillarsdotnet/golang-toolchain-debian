@@ -1,0 +1,142 @@
+#!/usr/bin/make -f
+#
+# Installs upstream's toolchain tree, fetched and verified by
+# debian/orig-source.sh, under the path the archive's own golang packages use.
+# Nothing is compiled here: see debian/control for why a toolchain package
+# must not need a toolchain.
+#
+# THE VERSION IS READ FROM THE BINARY PACKAGE NAME, so that renaming the
+# package to golang-1.28 is the whole change needed to follow a new Go minor,
+# and the install path cannot drift from the name a dependent package
+# build-depends on. ":=" because this shells out, and a recursive variable
+# would re-run sed at every reference.
+
+include /usr/share/dpkg/pkg-info.mk
+
+GO_MM := $(shell sed -n 's/^Package: golang-\([0-9][0-9.]*\)$$/\1/p' \
+    debian/control | head -1)
+GOROOT_DIR = /usr/lib/go-$(GO_MM)
+DESTDIR = debian/golang-$(GO_MM)
+
+# What upstream ships at the top of the toolchain module that belongs in a
+# GOROOT. The four files left out - CONTRIBUTING.md, README.md, SECURITY.md
+# and codereview.cfg - address someone working ON Go, not someone compiling
+# with it, and the go command reads none of them. VERSION and go.env it does
+# read, so they are here.
+GOROOT_CONTENTS = bin lib pkg src go.env VERSION LICENSE PATENTS
+
+%:
+	dh $@
+
+override_dh_auto_configure:
+	test -n '$(GO_MM)' || { \
+	    echo "debian/control names no 'Package: golang-<x.y>'" >&2; exit 1; }
+	# THE TWO VERSIONS HAVE TO AGREE. debian/changelog carries the full
+	# upstream version (1.27.5) and the package name carries the minor
+	# series (1.27); if they ever disagree the package would install a
+	# different Go than its name promises, and every dependent build would
+	# take the wrong compiler without any error.
+	case '$(DEB_VERSION_UPSTREAM)' in \
+	    '$(GO_MM)'|'$(GO_MM)'.*) ;; \
+	    *) echo "changelog says $(DEB_VERSION_UPSTREAM), which is not in the" >&2; \
+	       echo "$(GO_MM) series that 'Package: golang-$(GO_MM)' promises" >&2; \
+	       exit 1 ;; \
+	esac
+
+override_dh_auto_build:
+
+override_dh_auto_install:
+	install -d $(DESTDIR)$(GOROOT_DIR)
+	cp -a $(GOROOT_CONTENTS) $(DESTDIR)$(GOROOT_DIR)/
+	# A GOROOT is found by the go binary relative to itself, so there is no
+	# wrapper and no symlink into /usr/bin: a dependent build names
+	# $(GOROOT_DIR)/bin on PATH, exactly as it would for the archive's
+	# package. Leaving /usr/bin alone is also what lets this coexist with
+	# whatever golang-go the host has.
+
+# Nothing to test before the install: upstream's own test suite is not run
+# here, because this package repackages a release build rather than producing
+# one, and running Go's tests would test the machine rather than the package.
+override_dh_auto_test:
+
+# PROVING THE PACKAGED COMPILER COMPILES, which is the only test worth having
+# here. A version string can be printed by a tree that cannot build anything -
+# a missing pkg/tool, a truncated src - so this builds and runs a program with
+# the toolchain as installed, from the staging directory, offline.
+#
+# AFTER THE INSTALL AND NOT IN override_dh_auto_test, because debhelper's
+# order is configure, build, test, install: a test hook here runs before
+# anything has been staged, and the first version of this failed with "No such
+# file or directory" on the very binary it meant to check.
+execute_after_dh_auto_install:
+	$(DESTDIR)$(GOROOT_DIR)/bin/go version
+	test "$$($(DESTDIR)$(GOROOT_DIR)/bin/go version | awk '{print $$3}')" \
+	    = "go$(DEB_VERSION_UPSTREAM)" \
+	    || { echo "the packaged toolchain is not go$(DEB_VERSION_UPSTREAM)" >&2; \
+	         exit 1; }
+	install -d debian/selftest
+	printf 'package main\n\nimport (\n\t"fmt"\n\t"net/http"\n)\n\nfunc main() {\n\t_ = http.StatusOK\n\tfmt.Print("built")\n}\n' \
+	    > debian/selftest/main.go
+	# net/http is imported deliberately: it is the package whose advisories
+	# drove this toolchain into existence, so a tree missing its source
+	# should fail here rather than at the first dependent build.
+	cd debian/selftest && \
+	    GOROOT=$(CURDIR)/$(DESTDIR)$(GOROOT_DIR) \
+	    GOTOOLCHAIN=local GOPROXY=off GOFLAGS=-trimpath \
+	    GOCACHE=$(CURDIR)/debian/gocache GOPATH=$(CURDIR)/debian/gopath \
+	    $(CURDIR)/$(DESTDIR)$(GOROOT_DIR)/bin/go build -o selftest main.go
+	test "$$(./debian/selftest/selftest)" = "built" \
+	    || { echo "a program built by the packaged toolchain did not run" >&2; \
+	         exit 1; }
+	# And that the binary it produces reports the standard library this
+	# package ships, because that embedded version is what the publish-gate
+	# scan reads out of every package built with this toolchain.
+	$(DESTDIR)$(GOROOT_DIR)/bin/go version ./debian/selftest/selftest
+
+override_dh_auto_clean:
+	rm -rf debian/selftest debian/gocache debian/gopath
+
+# UPSTREAM'S BINARIES ARE LEFT EXACTLY AS FETCHED. Stripping them would
+# discard the DWARF the delve debugger and Go's own tooling read, produce a
+# dbgsym package nothing here consumes, and - the reason that matters - change
+# the bytes this package went to the trouble of verifying against
+# sum.golang.org. The same argument covers dwz.
+override_dh_strip:
+
+override_dh_dwz:
+
+override_dh_strip_nondeterminism:
+
+# pkg/tool and src carry no shared libraries to register, and src carries
+# upstream's test fixtures, some of which are deliberately malformed ELF.
+override_dh_makeshlibs:
+
+# SHLIBDEPS MUST NOT READ src/, because Go's own tests need ELF files that do
+# not resolve anywhere and ships them as fixtures. Left to itself,
+# dpkg-shlibdeps treats them as binaries of this package and fails:
+#
+#   error: cannot find library libc.so.6 needed by
+#     .../src/debug/elf/testdata/gcc-riscv64-linux-exec
+#   error: cannot find library libtiff.so.6 needed by
+#     .../src/debug/elf/testdata/libtiffxx.so_
+#
+# The first is a riscv64 executable in an amd64 package and the second names a
+# library nothing here depends on; both are input to the debug/elf tests and
+# are meant to be peculiar. -Xtestdata skips every path containing "testdata",
+# which covers these and the equivalents under debug/pe and debug/macho, while
+# still scanning bin/ and pkg/tool/ - so ${shlibs:Depends} is still derived
+# from the real toolchain binaries rather than hardcoded.
+override_dh_shlibdeps:
+	dh_shlibdeps -Xtestdata
+
+# NOTHING HERE IS BUILT BY AUTOTOOLS, and these two steps rewrite files in
+# place: dh_update_autotools_config replaces any config.guess and config.sub
+# it finds with the distribution's copies. This package exists to ship the
+# exact bytes it verified against sum.golang.org, and Go's source tree carries
+# test fixtures for other build systems, so a helpful rewrite here would
+# silently alter verified content to no purpose. The same trap cost two builds
+# in the Rust packages next door, where cargo rejects the altered checksums
+# outright; here it would simply go unnoticed.
+override_dh_update_autotools_config:
+
+override_dh_autoreconf:

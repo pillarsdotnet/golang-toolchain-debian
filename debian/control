@@ -1,0 +1,93 @@
+Source: golang-toolchain
+Section: devel
+Priority: optional
+Maintainer: Robert August Vincent II <pillarsdotnet@gmail.com>
+Build-Depends:
+ debhelper-compat (= 13),
+# For debian/orig-source.sh, which fetches upstream's toolchain through Go's
+# checksum database. THE ARCHIVE'S OWN GO IS ALL THIS ASKS FOR, deliberately:
+# it only ever runs "go mod download", and never compiles the toolchain it
+# fetches. That is what keeps this package clear of the circularity its own
+# purpose would otherwise create, because the package that supplies a newer Go
+# to build with must not need that newer Go in order to build itself. Any
+# bootstrap Go new enough to understand toolchain modules will do, so this is
+# unversioned where every other Build-Depends in this estate is pinned.
+ golang-go,
+ ca-certificates,
+Standards-Version: 4.7.0
+Homepage: https://go.dev/
+Rules-Requires-Root: no
+Vcs-Git: ssh://forgejo@forgejo.bobbalisa.org:65432/pillarsdotnet/golang-toolchain-debian.git
+Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/golang-toolchain-debian
+
+# WHY A TOOLCHAIN PACKAGE WHEN THE ARCHIVE ALREADY CARRIES ONE. A Go binary
+# carries a copy of the standard library it was compiled against, so the
+# vulnerability scan that gates publication reads the toolchain's version out
+# of every package built here and refuses the build when that version has a
+# published advisory. That makes the compiler a security-relevant dependency
+# with its own clock, and the archive's clock is too slow: a stable Ubuntu
+# series takes a new Go minor only at release, while Go issues security
+# patches to the standard library every few weeks.
+#
+# The external route was tried first and is the reason this exists.
+# ppa:longsleep/golang-backports carries a newer Go than the archive for both
+# series this estate builds for, and on 2026-12-09 it carried 1.27.4 while the
+# archive had 1.27.1 - enough at the time. Two days later six advisories
+# landed against 1.27.4 (CVE-2026-97044, -97047, -97048, -97049, -97050 and
+# -97053, all fixed in 1.27.5), the PPA still carried 1.27.4 for every suite
+# it serves, and nothing in apt could build a package the scan would accept.
+# An upstream release this estate cannot reach for days is the thing to fix.
+#
+# SO THE TRADE IS NARROWER THAN IT LOOKS. The toolchain is still upstream's
+# own build, still fetched as the golang.org/toolchain module, and still
+# verified against sum.golang.org - the append-only transparency log - by
+# debian/orig-source.sh. What changes is only when that happens: at packaging
+# time here, once, rather than during every dependent build. Downstream builds
+# then take it from apt, which is what lets them run with no network at all.
+#
+# WHAT THIS COSTS, recorded because it is the maintenance burden and not an
+# aside: a Go security release now has to be packaged here and published
+# before any dependent package can be rebuilt against it, where the old
+# arrangement needed only a version bump in that package. debian/watch and
+# the weekly schedule in .forgejo/workflows/build.yml exist to make that lag
+# visible rather than silent.
+#
+# NAMED golang-1.27, THE ARCHIVE'S OWN BINARY PACKAGE NAME, so that a
+# Build-Depends reads the same whether it is satisfied from here or from
+# Ubuntu, and so a dependent package needs no conditional. It therefore has to
+# displace the archive's split of the same toolchain: golang-1.27-go owns
+# /usr/lib/go-1.27/bin and golang-1.27-src owns /usr/lib/go-1.27/src, both of
+# which this ships, so Conflicts and Replaces name them and Provides lets a
+# dependency on either be satisfied by this. The archive's -doc package is not
+# named: it installs under /usr/share/doc and shares no file with this.
+Package: golang-1.27
+Architecture: amd64
+Multi-Arch: foreign
+Depends:
+ ${misc:Depends},
+ ${shlibs:Depends},
+Provides:
+ golang-1.27-go (= ${binary:Version}),
+ golang-1.27-src (= ${binary:Version}),
+Conflicts:
+ golang-1.27-go,
+ golang-1.27-src,
+Replaces:
+ golang-1.27-go,
+ golang-1.27-src,
+Description: Go programming language compiler, upstream's own build
+ Go is a statically typed, compiled language with garbage collection,
+ memory safety, and built-in support for concurrent programming through
+ goroutines and channels. It compiles to a single self-contained binary,
+ which is why it is used for the command-line tools this estate packages.
+ .
+ This package installs the complete toolchain under /usr/lib/go-1.27, the
+ same location and layout as the archive's golang-1.27 packages, so a build
+ that names it finds the compiler where it expects to.
+ .
+ It is upstream's own release build rather than a rebuild from source,
+ fetched as the golang.org/toolchain module and verified at packaging time
+ against sum.golang.org, Go's append-only checksum log. It exists because
+ the standard library a Go binary embeds is read by the vulnerability scan
+ that gates publication here, and a stable Ubuntu series does not take Go's
+ security patches quickly enough for that scan to pass.

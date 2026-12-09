@@ -1,0 +1,27 @@
+# Upstream payload, fetched and verified by debian/orig-source.sh rather than
+# committed. These are the toolchain tree's own top-level entries: the orig
+# tarball unpacks to the source root, so they land here when a build is run in
+# place rather than in build-check's throwaway directory.
+/bin/
+/lib/
+/pkg/
+/src/
+/go.env
+/VERSION
+/LICENSE
+/PATENTS
+/CONTRIBUTING.md
+/SECURITY.md
+/codereview.cfg
+
+# debhelper build products. The staging directory is named after the binary
+# package, so it moves when the package follows a new Go minor.
+/debian/.debhelper/
+/debian/debhelper-build-stamp
+/debian/files
+/debian/golang-1.*/
+/debian/selftest/
+/debian/gocache/
+/debian/gopath/
+/debian/*.substvars
+/debian/*.debhelper.log
