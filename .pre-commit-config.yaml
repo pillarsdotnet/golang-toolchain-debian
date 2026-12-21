@@ -5,6 +5,7 @@
 #   * markdownlint — lint the Markdown (README.md)
 #   * yamllint     — lint the YAML
 #   * vale         — check the prose in Markdown (see .vale.ini)
+#   * commitlint   — check the commit message, at the commit-msg stage
 #
 # Setup:   pre-commit install        (installs the git hook)
 # Run all: pre-commit run --all-files
@@ -14,6 +15,14 @@
 # own files byte for byte -- a checksum list or signing key copied from the
 # release, which the next fetch would only overwrite again.
 exclude: \.(patch|diff)$|^debian/upstream/
+
+# commitlint runs at the commit-msg stage, which a plain
+# "pre-commit install" does not install. Naming both stages here means
+# one command wires up both, instead of the message check sitting in
+# this file and never running.
+default_install_hook_types:
+  - pre-commit
+  - commit-msg
 
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -93,3 +102,16 @@ repos:
         require_serial: true
         types: [markdown]
         exclude: ^(CLAUDE\.md|\.claude/)
+
+  - repo: https://github.com/alessandrojcm/commitlint-pre-commit-hook
+    # Pinned by COMMIT, not by the tag v9.27.0, which is what that tag
+    # pointed at on 2026-12-10. pre-commit clones this rev and runs its
+    # code, in CI as well as locally, and a tag can be moved by whoever
+    # controls the upstream repository. Bump by resolving the new tag:
+    #   git ls-remote https://github.com/alessandrojcm/commitlint-pre-commit-hook 'refs/tags/<tag>^{}'
+    rev: 1f1ac45c93d1c2ce36b71330252c489a5f4f2724
+    hooks:
+      - id: commitlint
+        stages: [commit-msg]
+        additional_dependencies:
+          - "@commitlint/config-conventional"
