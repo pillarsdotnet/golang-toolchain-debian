@@ -17,8 +17,8 @@ Build-Depends:
 Standards-Version: 4.7.0
 Homepage: https://go.dev/
 Rules-Requires-Root: no
-Vcs-Git: https://forgejo.bobbalisa.org/pillarsdotnet/golang-toolchain-debian.git
-Vcs-Browser: https://forgejo.bobbalisa.org/pillarsdotnet/golang-toolchain-debian
+Vcs-Git: https://github.com/pillarsdotnet/golang-toolchain-debian.git
+Vcs-Browser: https://github.com/pillarsdotnet/golang-toolchain-debian
 
 # WHY A TOOLCHAIN PACKAGE WHEN THE ARCHIVE ALREADY CARRIES ONE. A Go binary
 # carries a copy of the standard library it was compiled against, so the
